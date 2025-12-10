@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pocket Dungeon</title>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --text-color: #e0e0e0;
+            --accent-color: #ff9800; /* Amber/Gold */
+            --danger-color: #e74c3c;
+            --success-color: #2ecc71;
+            --panel-bg: #2d2d2d;
+        }
+
+        body {
+            font-family: 'Courier New', Courier, monospace; /* Retro RPG feel */
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            box-sizing: border-box;
+            touch-action: manipulation;
+        }
+
+        /* HEADER: Hero Stats */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            background-color: var(--panel-bg);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+
+        /* MAIN AREA: Where the monster is */
+        .combat-zone {
+            flex-grow: 1;
+            background-color: var(--panel-bg);
+            border-radius: 8px;
+            border: 1px solid #444;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+        }
+
+        .enemy-emoji { font-size: 60px; margin-bottom: 10px; }
+        .enemy-name { font-size: 20px; font-weight: bold; color: var(--danger-color); }
+        .enemy-hp { color: var(--danger-color); font-weight: bold; margin-bottom: 20px; }
+
+        /* Progress Bar for HP */
+        .hp-bar-container {
+            width: 100%;
+            height: 10px;
+            background-color: #444;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-bottom: 5px;
+        }
+        .hp-bar-fill {
+            height: 100%;
+            background-color: var(--danger-color);
+            width: 100%;
+            transition: width 0.2s;
+        }
+
+        /* LOG: What happened */
+        .log-container {
+            height: 100px;
+            overflow-y: auto;
+            background: #000;
+            border: 1px solid #444;
+            margin: 10px 0;
+            padding: 10px;
+            font-size: 12px;
+            border-radius: 4px;
+        }
+        .log-entry { margin-bottom: 4px; border-bottom: 1px solid #333; padding-bottom: 2px;}
+        .log-player { color: var(--success-color); }
+        .log-enemy { color: var(--danger-color); }
+        .log-loot { color: var(--accent-color); }
+
+        /* CONTROLS */
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        button {
+            background-color: #444;
+            color: white;
+            border: 1px solid #666;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        button:active { background-color: #666; }
+        .btn-primary { background-color: var(--accent-color); color: black; font-weight: bold; }
+        .btn-danger { background-color: var(--danger-color); }
+
+        /* TABS (Town vs Dungeon) */
+        .tabs {
+            display: flex;
+            margin-bottom: 10px;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 10px;
+            text-align: center;
+            background: #222;
+            cursor: pointer;
+            border: 1px solid #444;
+        }
+        .tab-btn.active { background: var(--panel-bg); border-bottom: none; font-weight: bold;}
+
+        /* SHOP VIEW (Hidden by default) */
+        #shop-view { display: none; padding: 10px; background: var(--panel-bg); height: 100%; }
+        .shop-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 15px;
+            border-bottom: 1px solid #444;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div>❤️ HP: <span id="hero-hp">20</span>/<span id="hero-max-hp">20</span></div>
+        <div>💰 Gold: <span id="hero-gold">0</span></div>
+        <div>⚔️ Lvl: <span id="hero-lvl">1</span></div>
+    </div>
+
+    <div class="tabs">
+        <div class="tab-btn active" onclick="switchTab('dungeon')">💀 Dungeon</div>
+        <div class="tab-btn" onclick="switchTab('shop')">🏠 Town (Shop)</div>
+    </div>
+
+    <div id="dungeon-view">
+        <div class="combat-zone">
+            <div id="enemy-emoji" class="enemy-emoji">👺</div>
+            <div id="enemy-name" class="enemy-name">Goblin Scavenger</div>
+            <div style="width: 80%; text-align: center;">
+                <div class="hp-bar-container">
+                    <div id="enemy-hp-bar" class="hp-bar-fill"></div>
+                </div>
+                <div class="enemy-hp"><span id="enemy-hp-text">10</span> HP</div>
+            </div>
+            <div style="font-size: 12px; color: #888;">Floor <span id="dungeon-floor">1</span></div>
+        </div>
+
+        <div class="log-container" id="combat-log">
+            <div class="log-entry">Welcome to the dungeon...</div>
+        </div>
+
+        <div class="controls">
+            <button class="btn-primary" onclick="manualAttack()">⚔️ Attack</button>
+            <button onclick="drinkPotion()">🧪 Potion (<span id="potion-count">0</span>)</button>
+        </div>
+    </div>
+
+    <div id="shop-view">
+        <h3 style="text-align: center; margin-top: 0;">Blacksmith & Alchemist</h3>
+        
+        <div class="shop-item">
+            <div>
+                <strong>Sharpen Sword</strong><br>
+                <small>+1 Damage</small>
+            </div>
+            <button id="btn-buy-sword" onclick="buyUpgrade('sword')">Buy $50</button>
+        </div>
+
+        <div class="shop-item">
+            <div>
+                <strong>Reinforce Armor</strong><br>
+                <small>+10 Max HP</small>
+            </div>
+            <button id="btn-buy-armor" onclick="buyUpgrade('armor')">Buy $100</button>
+        </div>
+
+        <div class="shop-item">
+            <div>
+                <strong>Health Potion</strong><br>
+                <small>Heals 20 HP</small>
+            </div>
+            <button id="btn-buy-potion" onclick="buyPotion()">Buy $20</button>
+        </div>
+    </div>
+
+    <script>
+        // --- GAME DATA ---
+        let hero = {
+            hp: 20,
+            maxHp: 20,
+            gold: 0,
+            damage: 2,
+            potions: 1,
+            level: 1,
+            swordLevel: 1,
+            armorLevel: 1
+        };
+
+        let enemy = {
+            name: "Goblin",
+            emoji: "👺",
+            maxHp: 10,
+            hp: 10,
+            damage: 1,
+            goldValue: 5
+        };
+
+        let dungeonFloor = 1;
+        let autoAttackInterval;
+
+        // --- SETUP ---
+        function init() {
+            loadGame();
+            updateUI();
+            startAutoCombat();
+        }
+
+        // --- COMBAT LOGIC ---
+        function startAutoCombat() {
+            if (autoAttackInterval) clearInterval(autoAttackInterval);
+            // Hero attacks automatically every 2 seconds
+            autoAttackInterval = setInterval(() => {
+                if(hero.hp > 0 && enemy.hp > 0) {
+                    performAttack(hero.damage, true);
+                }
+            }, 2000);
+        }
+
+        function manualAttack() {
+            if (hero.hp <= 0) return; // Can't attack if dead
+            // Manual clicks trigger an immediate attack (Bonus DPS)
+            performAttack(hero.damage, false);
+        }
+
+        function performAttack(dmg, isAuto) {
+            // Hero Hits Enemy
+            enemy.hp -= dmg;
+            log(`You hit ${enemy.name} for ${dmg} dmg!`, "player");
+            
+            // Check if Enemy Died
+            if (enemy.hp <= 0) {
+                enemyDefeated();
+            } else {
+                // Enemy Hits Back immediately after taking damage
+                // (Simple mechanic: they counter-attack)
+                let enemyDmg = Math.max(1, enemy.damage); // Minimum 1 dmg
+                hero.hp -= enemyDmg;
+                log(`${enemy.name} hits you for ${enemyDmg} dmg!`, "enemy");
+                
+                if (hero.hp <= 0) {
+                    heroDied();
+                }
+            }
+            updateUI();
+        }
+
+        function enemyDefeated() {
+            log(`☠️ ${enemy.name} defeated! Found $${enemy.goldValue}.`, "loot");
+            hero.gold += enemy.goldValue;
+            
+            // Progress Floor
+            dungeonFloor++;
+            
+            // Spawn New Enemy
+            spawnEnemy();
+            saveGame();
+        }
+
+        function heroDied() {
+            log("💀 YOU DIED! Dragged back to town...", "enemy");
+            hero.hp = hero.maxHp;
+            // Penalty: Lose progress on current floor enemies, maybe lose some gold?
+            // For now, just reset HP and don't reset floor (casual mode)
+            saveGame();
+            updateUI();
+        }
+
+        function spawnEnemy() {
+            // Simple Scaling: Enemies get stronger every floor
+            const names = ["Rat", "Goblin", "Skeleton", "Orc", "Troll", "Dragon"];
+            const emojis = ["🐀", "👺", "💀", "👹", "🧟", "🐉"];
+            
+            // Pick random enemy type based on floor
+            let typeIndex = Math.min(Math.floor(dungeonFloor / 5), names.length - 1);
+            
+            enemy.name = names[typeIndex];
+            enemy.emoji = emojis[typeIndex];
+            
+            // Math for scaling stats
+            enemy.maxHp = 10 + (dungeonFloor * 5);
+            enemy.hp = enemy.maxHp;
+            enemy.damage = 1 + Math.floor(dungeonFloor / 3);
+            enemy.goldValue = 5 + Math.floor(dungeonFloor * 1.5);
+        }
+
+        function drinkPotion() {
+            if (hero.potions > 0 && hero.hp < hero.maxHp) {
+                hero.potions--;
+                let healAmount = 20;
+                hero.hp = Math.min(hero.hp + healAmount, hero.maxHp);
+                log(`Glug glug! Healed ${healAmount} HP.`, "loot");
+                updateUI();
+                saveGame();
+            } else {
+                log("No potions or full health!", "enemy");
+            }
+        }
+
+        // --- SHOP & ECONOMY ---
+        function buyUpgrade(type) {
+            let cost = 0;
+            if (type === 'sword') {
+                cost = 50 * hero.swordLevel;
+                if (hero.gold >= cost) {
+                    hero.gold -= cost;
+                    hero.damage += 1;
+                    hero.swordLevel++;
+                    log("Sword Upgraded! Damage +1", "success");
+                }
+            } else if (type === 'armor') {
+                cost = 100 * hero.armorLevel;
+                if (hero.gold >= cost) {
+                    hero.gold -= cost;
+                    hero.maxHp += 10;
+                    hero.hp += 10; // Heal the added amount
+                    hero.armorLevel++;
+                    log("Armor Upgraded! Max HP +10", "success");
+                }
+            }
+            updateUI();
+            saveGame();
+        }
+
+        function buyPotion() {
+            if (hero.gold >= 20) {
+                hero.gold -= 20;
+                hero.potions++;
+                log("Bought a potion.", "success");
+                updateUI();
+                saveGame();
+            }
+        }
+
+        // --- UI & UTILS ---
+        function switchTab(tab) {
+            document.getElementById('dungeon-view').style.display = tab === 'dungeon' ? 'block' : 'none';
+            document.getElementById('shop-view').style.display = tab === 'shop' ? 'block' : 'none';
+            
+            // Update active class on buttons
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+
+        function log(msg, type) {
+            const logContainer = document.getElementById('combat-log');
+            const div = document.createElement('div');
+            div.className = `log-entry log-${type}`;
+            div.innerText = msg;
+            logContainer.prepend(div); // Add new logs to the top
+        }
+
+        function updateUI() {
+            // Hero
+            document.getElementById('hero-hp').innerText = hero.hp;
+            document.getElementById('hero-max-hp').innerText = hero.maxHp;
+            document.getElementById('hero-gold').innerText = hero.gold;
+            document.getElementById('potion-count').innerText = hero.potions;
+            document.getElementById('dungeon-floor').innerText = dungeonFloor;
+            
+            // Enemy
+            document.getElementById('enemy-emoji').innerText = enemy.emoji;
+            document.getElementById('enemy-name').innerText = enemy.name;
+            document.getElementById('enemy-hp-text').innerText = enemy.hp;
+            
+            // Health Bar Width
+            let percent = (enemy.hp / enemy.maxHp) * 100;
+            if (percent < 0) percent = 0;
+            document.getElementById('enemy-hp-bar').style.width = percent + "%";
+
+            // Shop Buttons
+            document.getElementById('btn-buy-sword').innerText = `Buy $${50 * hero.swordLevel}`;
+            document.getElementById('btn-buy-armor').innerText = `Buy $${100 * hero.armorLevel}`;
+        }
+
+        // --- SAVING ---
+        function saveGame() {
+            const saveObj = {
+                hero: hero,
+                dungeonFloor: dungeonFloor
+            };
+            localStorage.setItem('pocketCrawlerSave', JSON.stringify(saveObj));
+        }
+
+        function loadGame() {
+            const savedData = localStorage.getItem('pocketCrawlerSave');
+            if (savedData) {
+                const data = JSON.parse(savedData);
+                hero = data.hero;
+                dungeonFloor = data.dungeonFloor;
+            }
+            spawnEnemy(); // Ensure current enemy is set correctly
+        }
+
+        // Start
+        init();
+
+    </script>
+</body>
+</html>
